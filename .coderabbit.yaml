@@ -1,0 +1,75 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "en-US"
+
+reviews:
+  profile: "chill"
+  high_level_summary: true
+  poem: false
+  in_progress_fortune: false
+  sequence_diagrams: false
+  review_status: true
+  collapse_walkthrough: true
+
+  auto_review:
+    enabled: true
+    drafts: false
+
+  path_filters:
+    - "!**/__pycache__/**"
+    - "!**/*.pyc"
+    - "!**/.pytest_cache/**"
+    - "!**/.ruff_cache/**"
+    - "!dist/**"
+    - "!build/**"
+    - "!**/*.egg-info/**"
+    - "!.venv/**"
+    - "!venv/**"
+    - "!**/*.lock"
+
+  path_instructions:
+    - path: "ecowater_softener/**/*.py"
+      instructions: |
+        Standalone, synchronous Python wrapper around `ayla-iot-unofficial` for Ecowater water softeners. It is published on PyPI as `ecowater-softener-test` and consumed by the Home Assistant integration `figorr/homeassistant-ecowater-softener`. Do not suggest importing Home Assistant modules here.
+        - Public API compatibility: `EcowaterAccount` and `EcowaterDevice` (property names included) are used by the integration. Flag renames, removals or semantic changes and require a version bump.
+        - Units are easy to break: salt level is clamped to 0-100 using `SALT_TENTHS_MAX`; `current_water_flow_gpm` and `total_rock_removed_lbs` are divided by 10 and `daily_avg_rock_removed_lbs` by 10000. Any change to these factors must state the evidence and update the tests.
+        - Properties must never raise on missing, null or non-numeric values: return None instead. `AttributeError`, `KeyError` and `TypeError` on those inputs were real bugs. `salt_type` and `recharge_status` must keep returning None when the underlying enum is absent.
+        - `_last_api_call_successful` must stay a class-level default: devices come from the Ayla API and `setattr(device, "__class__", EcowaterDevice)` means `EcowaterDevice.__init__` never runs. Flag any change that makes it instance-only.
+        - `update()` must not swallow exceptions (the Home Assistant coordinator needs them), must not call `time.sleep`, must not request `get_frequent_data` and must not assume any specific property exists. `request_frequent_update()` is the explicit, separate helper and must never be called from the regular poll.
+        - `has_property()` relies on `properties_full`. Do not replace it with `in device.property_values`: that view is backed by a defaultdict and would always return True.
+        - Keep type hints and docstrings, and avoid mutable default arguments, hidden global state and broad `except Exception`.
+        - `const.py` contains a long static model/capacity table. Do not reformat or reorder it and do not flag it for style; only comment if a value is provably wrong.
+    - path: "setup.py"
+      instructions: |
+        - Keep `version` in sync with the git tag, the GitHub release and PyPI; the distribution name must stay `ecowater-softener-test`.
+        - `ayla-iot-unofficial` must stay `>=1.5.2,<2`: Home Assistant 2026.12 ships `fujitsu_fglair`, which pins 1.5.2, and 1.4.x breaks the integration.
+        - Flag new unpinned or unused runtime dependencies.
+    - path: "tests/**"
+      instructions: |
+        - Deterministic tests with no network access; mock the Ayla API and freeze time.
+        - Cover missing or None properties, unknown model ids, salt clamping, date arithmetic, exception propagation from `update()` and the dependency-free behaviour of `has_property()`.
+    - path: ".github/workflows/**"
+      instructions: |
+        - Publishing uses PyPI trusted publishing (OIDC). Keep `id-token: write` and `environment: pypi` and flag any attempt to add API tokens, `TWINE_PASSWORD` or long-lived secrets.
+        - Flag unpinned actions, excessive `permissions` and shell injection in `run` blocks.
+    - path: "README.md"
+      instructions: |
+        - Keep install instructions, supported dependency ranges and documented behaviour in sync with the code.
+
+  tools:
+    ruff:
+      enabled: true
+    yamllint:
+      enabled: true
+    actionlint:
+      enabled: true
+    gitleaks:
+      enabled: true
+    markdownlint:
+      enabled: false
+    pylint:
+      enabled: false
+    flake8:
+      enabled: false
+
+chat:
+  auto_reply: true
