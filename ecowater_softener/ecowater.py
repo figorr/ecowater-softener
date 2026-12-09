@@ -1,162 +1,258 @@
-import ayla_iot_unofficial, datetime, time
+import datetime
 import logging
+from typing import Any, Optional
+
+import ayla_iot_unofficial
 
 from .const import (
     APP_ID,
     APP_SECRET,
+    SALT_TENTHS_MAX,
     UPDATE_PROPERTY,
-    SALT_TENTHS_MAX
 )
 
 # Setup the logger
 _LOGGER = logging.getLogger(__name__)
 
+# Enum values used by the Ecowater API
+SALT_TYPE_NaCl = 0
+RECHARGE_STATUS_NONE = 0
+RECHARGE_STATUS_SCHEDULED = 1
+RECHARGE_STATUS_RECHARGING = 2
+
+
+def _to_number(value: Any) -> Optional[float]:
+    """Convert a raw property value to a number, or None if it is not one."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _to_int(value: Any) -> Optional[int]:
+    """Convert a raw property value to an int, or None if it is not one."""
+    number = _to_number(value)
+    if number is None:
+        return None
+    try:
+        return int(number)
+    except (OverflowError, ValueError):
+        return None
+
+
+def _tidy(value: Optional[float]) -> Optional[float]:
+    """Return whole numbers as int so sensors do not show '12.0'."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
 class EcowaterDevice(ayla_iot_unofficial.device.Device):
+    # Class level default: devices coming from the Ayla API never run
+    # EcowaterDevice.__init__ (the class is swapped with setattr), so instance
+    # attributes set there would not exist.
+    _last_api_call_successful: Optional[datetime.datetime] = None
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._last_api_call_successful = None  # Store date and time from the last successful connection to API
+        # Store date and time from the last successful connection to API
+        self._last_api_call_successful = None
 
     def update(self, property_list=None):
+        """Fetch the current properties from the Ayla API.
+
+        Exceptions are deliberately not swallowed: the Home Assistant
+        coordinator needs them to mark the update as failed instead of
+        silently serving stale data.
+        """
+        result = super().update(property_list)
+        self._last_api_call_successful = datetime.datetime.now(datetime.timezone.utc)
+        _LOGGER.debug("Successful API connection at %s", self._last_api_call_successful)
+        return result
+
+    def request_frequent_update(self) -> None:
+        """Ask the softener to push a fresh set of properties.
+
+        This performs a POST against the device, and the cloud may take a
+        while to reflect the change, so it must never be part of the regular
+        poll. Call it explicitly (for example from a manual refresh).
+        """
+        self.ayla_api.self_request(
+            "post",
+            self.set_property_endpoint(UPDATE_PROPERTY),
+            json={"datapoint": {"value": 1}},
+        )
+        _LOGGER.debug("Requested a frequent data update from the device")
+
+    def _raw(self, property_name: str) -> Any:
+        """Return a raw property value or None when the device lacks it."""
+        property_values = getattr(self, "property_values", None)
+        if property_values is None:
+            return None
         try:
-            data = super(EcowaterDevice, self).update(property_list)
-            # If API call was successful, we update time and date from the last successful connection
-            self._last_api_call_successful = datetime.datetime.now(datetime.timezone.utc)
-            _LOGGER.info("Successful API connection. Last successful call was registered.")
-        except Exception as e:
-            # If API call was failed, we kept the last successful connection date and time and we register the error
-            _LOGGER.error(f"Error calling to API: {e}")
+            return property_values[property_name]
+        except (KeyError, TypeError):
             return None
 
-        # If data hasn't been updated in the last 5 mins then tell the device to update the data and wait 30 secs for the device to update the data
-        last_updated = datetime.datetime.strptime(
-            self.properties_full["gallons_used_today"]["data_updated_at"], "%Y-%m-%dT%H:%M:%SZ"
-        )
-        last_updated = last_updated.replace(tzinfo=datetime.timezone.utc)
-        current_time = datetime.datetime.now(datetime.timezone.utc)
-        five_minutes_ago = current_time - datetime.timedelta(minutes=5)
+    def _num(self, property_name: str, divisor: Optional[float] = None):
+        """Return a numeric property value (optionally divided), or None."""
+        number = _to_number(self._raw(property_name))
+        if number is None:
+            return None
+        if divisor:
+            number = number / divisor
+        return _tidy(number)
 
-        if last_updated < five_minutes_ago:
-            self.ayla_api.self_request(
-                'post', self.set_property_endpoint(UPDATE_PROPERTY), json={'datapoint': {'value': 1}}
-            )
-            _LOGGER.info("Asking for data device update.")
-            time.sleep(30)
-            data = super(EcowaterDevice, self).update(property_list)
+    def has_property(self, property_name: str) -> bool:
+        """Return True when the device reported this property in the last update.
 
-        return data
+        Use it to build capabilities: only create sensors for properties the
+        device actually exposes.
+        """
+        properties_full = getattr(self, "properties_full", None)
+        if not properties_full:
+            return False
+        return property_name in properties_full
 
     # API Info
     @property
-    def last_api_call_successful(self) -> datetime.datetime:
-        """It returns the date and time from the last successful connection to API or None if never there was a successful connection."""
+    def last_api_call_successful(self) -> Optional[datetime.datetime]:
+        """Date and time of the last successful API call, or None."""
         return self._last_api_call_successful
 
     @property
     def status(self) -> str:
-        """It returns 'online' if last call to API was successful, 'offline' if not."""
+        """Return 'online' if the last API call succeeded, 'offline' if not."""
         if self._last_api_call_successful:
             return "online"
-        else:
-            return "offline"
+        return "offline"
 
     # Device Info
     @property
-    def model(self) -> str:
-        return self.get_property_value('model_description')
-    
-    @property
-    def software_version(self) -> str:
-        return self.get_property_value("base_software_version")
+    def model(self) -> Optional[str]:
+        return self._raw("model_description")
 
     @property
-    def ip_address(self) -> str:
-        return self._device_ip_address
+    def software_version(self) -> Optional[str]:
+        return self._raw("base_software_version")
 
     @property
-    def rssi(self) -> int:
-        return self.get_property_value("rf_signal_strength_dbm")
+    def ip_address(self) -> Optional[str]:
+        return getattr(self, "_device_ip_address", None)
+
+    @property
+    def rssi(self) -> Optional[float]:
+        return self._num("rf_signal_strength_dbm")
 
     # Water
-    
     @property
-    def water_use_avg_daily(self) -> int:
-        return self.get_property_value("avg_daily_use_gals")
-    
-    @property
-    def water_use_today(self) -> int:
-        return self.get_property_value("gallons_used_today")
-    
-    @property
-    def water_available(self) -> int:
-        return self.get_property_value("treated_water_avail_gals")
-    
-    # Water flow
+    def water_use_avg_daily(self) -> Optional[float]:
+        return self._num("avg_daily_use_gals")
 
     @property
-    def current_water_flow(self) -> float:
-        return self.get_property_value("current_water_flow_gpm") / 10
+    def water_use_today(self) -> Optional[float]:
+        return self._num("gallons_used_today")
+
+    @property
+    def water_available(self) -> Optional[float]:
+        return self._num("treated_water_avail_gals")
+
+    # Water flow
+    @property
+    def current_water_flow(self) -> Optional[float]:
+        return self._num("current_water_flow_gpm", divisor=10)
 
     # Salt
+    @property
+    def salt_level_percentage(self) -> Optional[float]:
+        tenths = self._num("salt_level_tenths")
+        if tenths is None:
+            return None
+
+        model_id = self._raw("model_id")
+        capacity = None
+        if model_id is not None:
+            capacity = SALT_TENTHS_MAX.get(str(model_id))
+        if not capacity:
+            _LOGGER.debug("Unknown salt capacity for model_id %s", model_id)
+            return None
+
+        percentage = (tenths * 100) / capacity
+        return round(max(0.0, min(100.0, percentage)), 1)
 
     @property
-    def salt_level_percentage(self) -> float:
-        return (self.get_property_value("salt_level_tenths") * 100) / SALT_TENTHS_MAX[str(self.get_property_value("model_id"))]
-    
+    def out_of_salt_days(self) -> Optional[int]:
+        return _to_int(self._raw("out_of_salt_estimate_days"))
+
     @property
-    def out_of_salt_days(self) -> int:
-        return self.get_property_value("out_of_salt_estimate_days")
-    
+    def out_of_salt_date(self) -> Optional[datetime.date]:
+        days = self.out_of_salt_days
+        if days is None:
+            return None
+        return datetime.date.today() + datetime.timedelta(days=days)
+
     @property
-    def out_of_salt_date(self) -> datetime.date:
-        return datetime.datetime.now().date() + datetime.timedelta(days = self.get_property_value("out_of_salt_estimate_days"))
-    
-    @property
-    def salt_type(self) -> str:
-        if self.get_property_value("salt_type_enum") == 0:
-            return "NaCl"
-        else:
-            return "KCl"
-    
+    def salt_type(self) -> Optional[str]:
+        value = _to_int(self._raw("salt_type_enum"))
+        if value is None:
+            return None
+        return "NaCl" if value == SALT_TYPE_NaCl else "KCl"
+
     # Rock
+    @property
+    def rock_removed_avg_daily(self) -> Optional[float]:
+        return self._num("daily_avg_rock_removed_lbs", divisor=10000)
 
     @property
-    def rock_removed_avg_daily(self) -> float:
-        return self.get_property_value("daily_avg_rock_removed_lbs") /10000
+    def rock_removed(self) -> Optional[float]:
+        return self._num("total_rock_removed_lbs", divisor=10)
 
-    @property
-    def rock_removed(self) -> float:
-        return self.get_property_value("total_rock_removed_lbs") / 10
-    
     # Recharge
     @property
-    def recharge_status(self) -> str:
-        if self.get_property_value("regen_status_enum") == 0:
-            return "None"
-        elif self.get_property_value("regen_status_enum") == 1:
-            return "Scheduled"
-        else:
-            return "Recharging"
+    def recharge_status(self) -> Optional[str]:
+        value = _to_int(self._raw("regen_status_enum"))
+        if value is None:
+            return None
+        return {
+            RECHARGE_STATUS_NONE: "None",
+            RECHARGE_STATUS_SCHEDULED: "Scheduled",
+            RECHARGE_STATUS_RECHARGING: "Recharging",
+        }.get(value)
 
     @property
-    def recharge_enabled(self) -> bool:
-        return self.get_property_value("regen_enable_enum") == 1
-    
-    @property
-    def recharge_scheduled(self) -> bool:
-        return self.get_property_value("regen_status_enum") == 1
-    
-    @property
-    def recharge_recharging(self) -> bool:
-        return self.get_property_value("regen_status_enum") == 2
+    def recharge_enabled(self) -> Optional[bool]:
+        value = _to_int(self._raw("regen_enable_enum"))
+        if value is None:
+            return None
+        return value == 1
 
     @property
-    def last_recharge_days(self) -> int:
-        return self.get_property_value("days_since_last_regen")
-    
+    def recharge_scheduled(self) -> Optional[bool]:
+        value = _to_int(self._raw("regen_status_enum"))
+        if value is None:
+            return None
+        return value == RECHARGE_STATUS_SCHEDULED
+
     @property
-    def last_recharge_date(self) -> datetime.date:
-        return datetime.datetime.now().date() - datetime.timedelta(days = self.get_property_value("days_since_last_regen"))
-    
+    def recharge_recharging(self) -> Optional[bool]:
+        value = _to_int(self._raw("regen_status_enum"))
+        if value is None:
+            return None
+        return value == RECHARGE_STATUS_RECHARGING
+
+    @property
+    def last_recharge_days(self) -> Optional[int]:
+        return _to_int(self._raw("days_since_last_regen"))
+
+    @property
+    def last_recharge_date(self) -> Optional[datetime.date]:
+        days = self.last_recharge_days
+        if days is None:
+            return None
+        return datetime.date.today() - datetime.timedelta(days=days)
+
 
 class EcowaterAccount:
     def __init__(self, username: str, password: str) -> None:
@@ -167,7 +263,11 @@ class EcowaterAccount:
         devices = self.ayla_api.get_devices()
 
         # Filter for Ecowater devices
-        devices = list(filter(lambda device: device._oem_model_number.startswith("EWS"), devices))
+        devices = [
+            device
+            for device in devices
+            if (device._oem_model_number or "").startswith("EWS")
+        ]
 
         # Convert devices to EcowaterDevice Class
         for device in devices:

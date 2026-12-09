@@ -5,14 +5,14 @@ with open("README.md", "r") as f:
 
 setup(
     name="ecowater-softener-test",
-    version="2.2.2",
+    version="2.2.3",
     author="figorr",
     description="This a forked version only for testing purposes. The original code is property of barleybobs, you can find it at ecowater-softener. A small package to pull data from Ecowater water softeners",
     long_description=long_description,
     long_description_content_type="text/markdown",
     url="https://github.com/figorr/ecowater-softener",
     install_requires=[
-        "ayla-iot-unofficial==1.4.1"
+        "ayla-iot-unofficial>=1.5.2,<2"
     ],
     packages=find_packages(),
     classifiers=[
