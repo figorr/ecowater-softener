@@ -198,6 +198,17 @@ class EcowaterDevice(ayla_iot_unofficial.device.Device):
     def capacity_remaining_percentage(self) -> Optional[float]:
         return self._num("capacity_remaining_percent", divisor=10)
 
+    @property
+    def avg_daily_use_7d(self) -> Optional[float]:
+        """Average of the seven-day buffer, which is not stored in date order."""
+        values = [
+            self._num("avg_daily_use_day_%d_gals" % day) for day in range(1, 8)
+        ]
+        present = [value for value in values if value is not None]
+        if not present:
+            return None
+        return _tidy(round(sum(present) / len(present), 2))
+
     # Water flow
     @property
     def current_water_flow(self) -> Optional[float]:
@@ -336,6 +347,51 @@ class EcowaterDevice(ayla_iot_unofficial.device.Device):
     @property
     def error_code(self) -> Optional[int]:
         return _to_int(self._raw("error_code"))
+
+    @property
+    def power_outage_count(self) -> Optional[int]:
+        return _to_int(self._raw("power_outage_count"))
+
+    @property
+    def time_lost_events(self) -> Optional[int]:
+        return _to_int(self._raw("time_lost_events"))
+
+    @property
+    def days_since_last_time_loss(self) -> Optional[int]:
+        return _to_int(self._raw("days_since_last_time_loss"))
+
+    @property
+    def longest_rec_outage_mins(self) -> Optional[int]:
+        return _to_int(self._raw("longest_rec_outage_mins"))
+
+    # Configuration (read-only)
+    @property
+    def operating_capacity_grains(self) -> Optional[int]:
+        return _to_int(self._raw("operating_capacity_grains"))
+
+    @property
+    def max_days_between_recharges(self) -> Optional[int]:
+        return _to_int(self._raw("max_days_between_regens"))
+
+    @property
+    def low_salt_trip_level_days(self) -> Optional[int]:
+        return _to_int(self._raw("low_salt_trip_level_days"))
+
+    @property
+    def iron_level_ppm(self) -> Optional[float]:
+        return self._num("iron_level_tenths_ppm", divisor=10)
+
+    @property
+    def flow_monitor_min_rate(self) -> Optional[float]:
+        return self._num("flow_monitor_min_rate_gpm")
+
+    @property
+    def flow_monitor_trip_seconds(self) -> Optional[int]:
+        return _to_int(self._raw("flow_monitor_trip_sec"))
+
+    @property
+    def service_reminder_months(self) -> Optional[int]:
+        return _to_int(self._raw("service_reminder_months"))
 
     # Alerts (0/1 in the API)
     @property

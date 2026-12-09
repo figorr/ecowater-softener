@@ -131,6 +131,13 @@ Get the remaining capacity as a percentage (float)
 capacity_remaining = device.capacity_remaining_percentage
 ```
 
+Get the average water used over the seven-day buffer (integer). The buffer is
+not stored in date order, so this is the mean of the seven values.
+
+```python
+avg_daily_use_7d = device.avg_daily_use_7d
+```
+
 ### Water Flow
 
 Get the current water flow rate (float)
@@ -278,6 +285,69 @@ Get the current error code (integer)
 
 ```python
 error_code = device.error_code
+```
+
+Get the number of power outages recorded by the device (integer)
+
+```python
+power_outage_count = device.power_outage_count
+```
+
+Get the number of clock loss events (integer)
+
+```python
+time_lost_events = device.time_lost_events
+```
+
+Get the number of days since the device lost its clock (integer)
+
+```python
+days_since_last_time_loss = device.days_since_last_time_loss
+```
+
+Get the longest recorded outage in minutes (integer)
+
+```python
+longest_rec_outage_mins = device.longest_rec_outage_mins
+```
+
+### Configuration (read-only)
+
+Get the working capacity in grains (integer)
+
+```python
+operating_capacity_grains = device.operating_capacity_grains
+```
+
+Get the maximum days between regenerations (integer)
+
+```python
+max_days_between_recharges = device.max_days_between_recharges
+```
+
+Get the low salt threshold in days (integer)
+
+```python
+low_salt_trip_level_days = device.low_salt_trip_level_days
+```
+
+Get the iron level in ppm (float)
+
+```python
+iron_level_ppm = device.iron_level_ppm
+```
+
+Get the flow monitor minimum rate in gpm and its trip time in seconds
+
+```python
+flow_monitor_min_rate = device.flow_monitor_min_rate
+flow_monitor_trip_seconds = device.flow_monitor_trip_seconds
+```
+
+Get the service reminder interval in months (-1 means disabled)
+
+```python
+service_reminder_months = device.service_reminder_months
 ```
 
 ### Alerts

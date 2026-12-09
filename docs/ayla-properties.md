@@ -55,6 +55,18 @@ This document records:
 | `flow_monitor_alert` | `flow_monitor_alert` | ==1 | bool | binary_sensor |
 | `service_reminder_alert` | `service_reminder_alert` | ==1 | bool | binary_sensor |
 | `error_code_alert` | `error_code_alert` | ==1 | bool | binary_sensor |
+| `avg_daily_use_day_1_gals` ... `_day_7_gals` | `avg_daily_use_7d` | mean | gal | sensor (order-independent) |
+| `power_outage_count` | `power_outage_count` | x1 | count | sensor (diagnostic) |
+| `time_lost_events` | `time_lost_events` | x1 | count | sensor (diagnostic) |
+| `days_since_last_time_loss` | `days_since_last_time_loss` | x1 | days | sensor (diagnostic) |
+| `longest_rec_outage_mins` | `longest_rec_outage_mins` | x1 | min | sensor (diagnostic) |
+| `operating_capacity_grains` | `operating_capacity_grains` | x1 | grains | sensor (diagnostic) |
+| `max_days_between_regens` | `max_days_between_recharges` | x1 | days | sensor (diagnostic) |
+| `low_salt_trip_level_days` | `low_salt_trip_level_days` | x1 | days | sensor (diagnostic) |
+| `iron_level_tenths_ppm` | `iron_level_ppm` | /10 | ppm | sensor (diagnostic) |
+| `flow_monitor_min_rate_gpm` | `flow_monitor_min_rate` | x1 | gpm | sensor (diagnostic) |
+| `flow_monitor_trip_sec` | `flow_monitor_trip_seconds` | x1 | s | sensor (diagnostic) |
+| `service_reminder_months` | `service_reminder_months` | x1 | months (-1 = off) | sensor (diagnostic) |
 
 Valve positions: `0 service`, `1 fill`, `2 brine_slow_rinse`, `3 backwash`,
 `4 fast_rinse`.
@@ -78,10 +90,6 @@ Cross-checks against the captured device, which validate the scales:
 | Property | Observed | Notes |
 |---|---|---|
 | `rf_signal_bars` | 3 | Wi-Fi bars 0-4, redundant with `rf_signal_strength_dbm`. |
-| `power_outage_count` | 156 | Lifetime counter. |
-| `days_since_last_time_loss` | 1407 | Days since the clock was lost. |
-| `longest_rec_outage_mins` | 1167 | Longest recorded outage. |
-| `time_lost_events` | 1 | Clock loss events. |
 | `average_exhaustion_percent` | 851 | Scale unconfirmed (probably tenths of %). |
 | `current_time_secs` | 71888 | Device clock, seconds since midnight. |
 | `valve_pos_switch_enum` / `valve_motor_state_enum` / `requested_valve_pos_enum` | 1 / 0 / 0 | Valve internals. |
@@ -90,7 +98,6 @@ Cross-checks against the captured device, which validate the scales:
 | `current_cam_speed_secs` / `start_cam_speed_secs` | 26 / 25 | Cam timings. |
 | `error_1_count` / `error_3_count` / `error_4_count` / `error_5_count` | 0 | Per-error counters. |
 | `aux_control_state_enum` / `aux_control_type_enum` | 0 / 0 | Auxiliary control state. |
-| `days_in_operation` | 1469 | Exposed since 2.3.0. |
 | `model_display_code` | `S25` | Short model name. |
 | `build_date_code`, `build_day`, `build_fixture`, `build_sequence_number`, `build_year` | 21251, 251, 34, 20963, 2021 | Manufacturing data (2021). |
 | `program_code`, `pwa_number`, `top_level_part_number`, `sales_channel`, `system_type` | 1047, 7351313, `7354311`, `EWS`, `demand softener` | Model/program identification. |
@@ -101,15 +108,9 @@ Cross-checks against the captured device, which validate the scales:
 |---|---|---|
 | `hardness_grains` | 2 | Unit unclear (`hardness_unit_enum` = 1); do not expose without confirming the unit. |
 | `hardness_unit_enum` | 1 | Hardness unit selector. |
-| `iron_level_tenths_ppm` | 0 | Iron level, tenths of ppm. |
-| `operating_capacity_grains` | 28714 | Working capacity in grains. |
 | `efficiency_mode_enum` | 1 | Efficiency mode. |
-| `max_days_between_regens` | 14 | Regeneration limit. |
-| `low_salt_trip_level_days` | 20 | Low-salt threshold. |
 | `salt_effic_grains_per_lb` | 153 | Unit unclear; do not expose. |
 | `salt_sensor_auto_enum` | 1 | Automatic salt sensing. |
-| `service_reminder_months` | -1 | -1 means disabled. |
-| `flow_monitor_min_rate_gpm` / `flow_monitor_trip_sec` | 4 / 1200 | Flow monitor thresholds. |
 | `manual_regens` | 14 | Manual regenerations counter. |
 | `regen_time_secs` | 7200 | Configured regeneration duration. |
 | `backwash_secs`, `fast_rinse_secs`, `fill_secs`, `draw_secs`, `second_backwash_secs`, `second_backwash_cycles`, `rinse_type_enum` | 0, 0, 0, 0, 180, 0, 1 | Cycle timings. |
@@ -172,7 +173,7 @@ they are not exposed by the integration:
 | `daily_avg_rock_removed_lbs` | 122 | exposed |
 | `days_in_operation` | 1469 | exposed |
 | `days_since_last_regen` | 6 | exposed |
-| `days_since_last_time_loss` | 1407 | available |
+| `days_since_last_time_loss` | 1407 | exposed |
 | `depletion_alert` | 0 | exposed |
 | `draw_secs` | 0 | config |
 | `efficiency_mode_enum` | 1 | config |
@@ -187,26 +188,26 @@ they are not exposed by the integration:
 | `feature_97pct_enum` | 0 | config |
 | `fill_secs` | 0 | config |
 | `flow_monitor_alert` | 0 | exposed |
-| `flow_monitor_min_rate_gpm` | 4 | config |
-| `flow_monitor_trip_sec` | 1200 | config |
+| `flow_monitor_min_rate_gpm` | 4 | exposed |
+| `flow_monitor_trip_sec` | 1200 | exposed |
 | `frequent_data` | 0 | writable |
 | `gallons_used_today` | 11 | exposed |
 | `hardness_grains` | 2 | config |
 | `hardness_unit_enum` | 1 | config |
-| `iron_level_tenths_ppm` | 0 | config |
+| `iron_level_tenths_ppm` | 0 | exposed |
 | `language_enum` | 1 | config |
-| `longest_rec_outage_mins` | 1167 | available |
+| `longest_rec_outage_mins` | 1167 | exposed |
 | `low_salt_alert` | 0 | exposed |
-| `low_salt_trip_level_days` | 20 | config |
+| `low_salt_trip_level_days` | 20 | exposed |
 | `manual_regens` | 14 | available |
-| `max_days_between_regens` | 14 | config |
+| `max_days_between_regens` | 14 | exposed |
 | `model_description` | `eVOLUTION 500 POWER` | exposed |
 | `model_display_code` | `S25  ` | internal |
 | `model_id` | 104708 | exposed |
-| `operating_capacity_grains` | 28714 | config |
+| `operating_capacity_grains` | 28714 | exposed |
 | `out_of_salt_estimate_days` | 139 | exposed |
 | `peak_water_flow_gpm` | 133 | exposed |
-| `power_outage_count` | 156 | available |
+| `power_outage_count` | 156 | exposed |
 | `program_code` | 1047 | internal |
 | `pwa_number` | 7351313 | internal |
 | `regen_enable_enum` | 1 | exposed |
@@ -229,11 +230,11 @@ they are not exposed by the integration:
 | `second_backwash_cycles` | 0 | config |
 | `second_backwash_secs` | 180 | config |
 | `service_reminder_alert` | 0 | exposed |
-| `service_reminder_months` | -1 | config |
+| `service_reminder_months` | -1 | exposed |
 | `start_cam_speed_secs` | 25 | internal |
 | `system_type` | `demand softener` | internal |
 | `time_format_enum` | 1 | config |
-| `time_lost_events` | 1 | available |
+| `time_lost_events` | 1 | exposed |
 | `tlc_avg_temp_tenths_c` | 0 | unknown |
 | `tlc_tds_ppm` | 0 | unknown |
 | `tlc_temp_tenths_c` | 0 | unknown |
