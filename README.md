@@ -117,12 +117,32 @@ Get the current amount of available water (integer)
 water_available = device.water_available
 ```
 
+Get the total amount of water treated by the device (integer). The API reports
+it as `total_water_used_gals`, `total_outlet_water_gals` or `water_counter_gals`
+depending on the model.
+
+```python
+total_water_used = device.total_water_used
+```
+
+Get the remaining capacity as a percentage (float)
+
+```python
+capacity_remaining = device.capacity_remaining_percentage
+```
+
 ### Water Flow
 
 Get the current water flow rate (float)
 
 ```python
 current_water_flow = device.current_water_flow
+```
+
+Get the peak water flow rate (float)
+
+```python
+peak_water_flow = device.peak_water_flow
 ```
 
 ### Salt
@@ -165,6 +185,12 @@ Get the total amount of rock removed by the device over its lifetime (float)
 rock_removed = device.rock_removed
 ```
 
+Get the amount of rock removed since the last regeneration (float)
+
+```python
+rock_removed_since_recharge = device.rock_removed_since_recharge
+```
+
 ### Recharge
 
 Get the recharge status, either "None", "Scheduled", or "Recharging" (string)
@@ -202,6 +228,87 @@ Get the date of the last recharge (datetime.date)
 ```python
 last_recharge_date = device.last_recharge_date
 ```
+
+Get the current valve position: `service`, `fill`, `brine_slow_rinse`,
+`backwash` or `fast_rinse` (string)
+
+```python
+valve_position = device.valve_position
+```
+
+Get the seconds left in the current regeneration cycle (float)
+
+```python
+recharge_time_remaining = device.recharge_time_remaining
+```
+
+Get the average number of days between regenerations (float)
+
+```python
+avg_days_between_recharges = device.avg_days_between_recharges
+```
+
+Get the average salt used per regeneration in pounds (float)
+
+```python
+avg_salt_per_recharge = device.avg_salt_per_recharge
+```
+
+Get the total salt used by the device in pounds (float)
+
+```python
+total_salt_used = device.total_salt_used
+```
+
+Get the total number of regenerations (integer)
+
+```python
+total_recharges = device.total_recharges
+```
+
+### Diagnostics
+
+Get the number of days the device has been running (integer)
+
+```python
+days_in_operation = device.days_in_operation
+```
+
+Get the current error code (integer)
+
+```python
+error_code = device.error_code
+```
+
+### Alerts
+
+Every alert is `True`, `False` or `None` when the device does not report it.
+
+```python
+low_salt_alert = device.low_salt_alert
+depletion_alert = device.depletion_alert
+excessive_water_use_alert = device.excessive_water_use_alert
+flow_monitor_alert = device.flow_monitor_alert
+service_reminder_alert = device.service_reminder_alert
+error_code_alert = device.error_code_alert
+```
+
+### Capabilities
+
+Not every model reports every property. Check before using a value:
+
+```python
+if device.has_property("capacity_remaining_percent"):
+    ...
+
+if device.has_any_property("total_water_used_gals", "total_outlet_water_gals"):
+    ...
+```
+
+See [docs/ayla-properties.md](docs/ayla-properties.md) for the full list of
+properties reported by EcoWater devices, including those not exposed by the
+library yet.
+
 
 
 

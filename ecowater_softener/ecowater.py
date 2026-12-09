@@ -20,6 +20,21 @@ RECHARGE_STATUS_NONE = 0
 RECHARGE_STATUS_SCHEDULED = 1
 RECHARGE_STATUS_RECHARGING = 2
 
+VALVE_POSITIONS = {
+    0: "service",
+    1: "fill",
+    2: "brine_slow_rinse",
+    3: "backwash",
+    4: "fast_rinse",
+}
+
+# The total water counter is reported under different names depending on the model.
+TOTAL_WATER_USED_PROPERTIES = (
+    "total_water_used_gals",
+    "total_outlet_water_gals",
+    "water_counter_gals",
+)
+
 
 def _to_number(value: Any) -> Optional[float]:
     """Convert a raw property value to a number, or None if it is not one."""
@@ -105,6 +120,13 @@ class EcowaterDevice(ayla_iot_unofficial.device.Device):
             number = number / divisor
         return _tidy(number)
 
+    def _flag(self, property_name: str) -> Optional[bool]:
+        """Return a 0/1 property as a boolean, or None if it is missing."""
+        value = _to_int(self._raw(property_name))
+        if value is None:
+            return None
+        return value == 1
+
     def has_property(self, property_name: str) -> bool:
         """Return True when the device reported this property in the last update.
 
@@ -115,6 +137,10 @@ class EcowaterDevice(ayla_iot_unofficial.device.Device):
         if not properties_full:
             return False
         return property_name in properties_full
+
+    def has_any_property(self, *property_names: str) -> bool:
+        """Return True when the device reports at least one of the properties."""
+        return any(self.has_property(name) for name in property_names)
 
     # API Info
     @property
@@ -159,10 +185,27 @@ class EcowaterDevice(ayla_iot_unofficial.device.Device):
     def water_available(self) -> Optional[float]:
         return self._num("treated_water_avail_gals")
 
+    @property
+    def total_water_used(self) -> Optional[float]:
+        """Total water treated by the softener, under any of its known names."""
+        for name in TOTAL_WATER_USED_PROPERTIES:
+            value = self._num(name)
+            if value is not None:
+                return value
+        return None
+
+    @property
+    def capacity_remaining_percentage(self) -> Optional[float]:
+        return self._num("capacity_remaining_percent", divisor=10)
+
     # Water flow
     @property
     def current_water_flow(self) -> Optional[float]:
         return self._num("current_water_flow_gpm", divisor=10)
+
+    @property
+    def peak_water_flow(self) -> Optional[float]:
+        return self._num("peak_water_flow_gpm", divisor=10)
 
     # Salt
     @property
@@ -209,6 +252,10 @@ class EcowaterDevice(ayla_iot_unofficial.device.Device):
     def rock_removed(self) -> Optional[float]:
         return self._num("total_rock_removed_lbs", divisor=10)
 
+    @property
+    def rock_removed_since_recharge(self) -> Optional[float]:
+        return self._num("rock_removed_since_rech_lbs", divisor=10000)
+
     # Recharge
     @property
     def recharge_status(self) -> Optional[str]:
@@ -243,6 +290,34 @@ class EcowaterDevice(ayla_iot_unofficial.device.Device):
         return value == RECHARGE_STATUS_RECHARGING
 
     @property
+    def valve_position(self) -> Optional[str]:
+        value = _to_int(self._raw("current_valve_position_enum"))
+        if value is None:
+            return None
+        return VALVE_POSITIONS.get(value)
+
+    @property
+    def recharge_time_remaining(self) -> Optional[float]:
+        """Seconds left in the current regeneration cycle."""
+        return self._num("regen_time_rem_secs")
+
+    @property
+    def avg_days_between_recharges(self) -> Optional[float]:
+        return self._num("avg_days_between_regens", divisor=100)
+
+    @property
+    def avg_salt_per_recharge(self) -> Optional[float]:
+        return self._num("avg_salt_per_regen_lbs", divisor=10000)
+
+    @property
+    def total_salt_used(self) -> Optional[float]:
+        return self._num("total_salt_use_lbs", divisor=10)
+
+    @property
+    def total_recharges(self) -> Optional[int]:
+        return _to_int(self._raw("total_regens"))
+
+    @property
     def last_recharge_days(self) -> Optional[int]:
         return _to_int(self._raw("days_since_last_regen"))
 
@@ -252,6 +327,40 @@ class EcowaterDevice(ayla_iot_unofficial.device.Device):
         if days is None:
             return None
         return datetime.date.today() - datetime.timedelta(days=days)
+
+    # Diagnostics
+    @property
+    def days_in_operation(self) -> Optional[int]:
+        return _to_int(self._raw("days_in_operation"))
+
+    @property
+    def error_code(self) -> Optional[int]:
+        return _to_int(self._raw("error_code"))
+
+    # Alerts (0/1 in the API)
+    @property
+    def low_salt_alert(self) -> Optional[bool]:
+        return self._flag("low_salt_alert")
+
+    @property
+    def depletion_alert(self) -> Optional[bool]:
+        return self._flag("depletion_alert")
+
+    @property
+    def excessive_water_use_alert(self) -> Optional[bool]:
+        return self._flag("excessive_water_use_alert")
+
+    @property
+    def flow_monitor_alert(self) -> Optional[bool]:
+        return self._flag("flow_monitor_alert")
+
+    @property
+    def service_reminder_alert(self) -> Optional[bool]:
+        return self._flag("service_reminder_alert")
+
+    @property
+    def error_code_alert(self) -> Optional[bool]:
+        return self._flag("error_code_alert")
 
 
 class EcowaterAccount:
