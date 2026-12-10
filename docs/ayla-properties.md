@@ -55,7 +55,7 @@ This document records:
 | `flow_monitor_alert` | `flow_monitor_alert` | ==1 | bool | binary_sensor |
 | `service_reminder_alert` | `service_reminder_alert` | ==1 | bool | binary_sensor |
 | `error_code_alert` | `error_code_alert` | ==1 | bool | binary_sensor |
-| `avg_daily_use_day_1_gals` ... `_day_7_gals` | `avg_daily_use_7d` | mean | gal | sensor (order-independent) |
+| `avg_daily_use_day_1_gals` ... `_day_7_gals` | `avg_daily_use_7d` | mean of the seven weekday averages | gal | sensor (weekly pattern) |
 | `power_outage_count` | `power_outage_count` | x1 | count | sensor (diagnostic) |
 | `time_lost_events` | `time_lost_events` | x1 | count | sensor (diagnostic) |
 | `days_since_last_time_loss` | `days_since_last_time_loss` | x1 | days | sensor (diagnostic) |
@@ -67,9 +67,30 @@ This document records:
 | `flow_monitor_min_rate_gpm` | `flow_monitor_min_rate` | x1 | gpm | sensor (diagnostic) |
 | `flow_monitor_trip_sec` | `flow_monitor_trip_seconds` | x1 | s | sensor (diagnostic) |
 | `service_reminder_months` | `service_reminder_months` | x1 | months (-1 = off) | sensor (diagnostic) |
+| `hardness_grains` | `hardness_ppm` | x17.118 | ppm | sensor (diagnostic) |
+| `salt_effic_grains_per_lb` | `salt_efficiency` | x1 | grains/lb | sensor (diagnostic) |
+| `efficiency_mode_enum` | `efficiency_mode` | 0 efficient, 1 auto, 2 high_capacity | text | sensor (diagnostic) |
+| `average_exhaustion_percent` | `average_exhaustion_percentage` | /10 | % | sensor (diagnostic) |
+| `total_untreated_water_gals` | `total_untreated_water` | x1 | gal | sensor (diagnostic) |
 
 Valve positions: `0 service`, `1 fill`, `2 brine_slow_rinse`, `3 backwash`,
 `4 fast_rinse`.
+
+Conversions confirmed against the EcoWater app and the device display:
+
+- `hardness_grains` is truncated to whole grains per gallon by the API. For a
+  configured 2.2 gpg the API returns 2, the app shows `2 x 17.118 = 34.2 ppm`
+  and the device display shows 38 ppm. `hardness_ppm` uses the app conversion.
+- `salt_effic_grains_per_lb` is grains of hardness removed per pound of salt
+  (153). The app reports 5774 because it converts to ppm and to kg
+  (`153 x 17.118 x 2.2046`), even though its label says ppm/lb.
+- `average_exhaustion_percent` is tenths of a percent: 851 = 85.1 %, which
+  matches the app showing 14.9 % of capacity remaining at regeneration.
+- `avg_daily_use_day_1 ... _7` are the averages for Sunday ... Saturday, not
+  the last seven days. `avg_daily_dev_day_1 ... _7` are their deviations and
+  the app shows avg + dev as "Reserved". `avg_daily_use_7d` is the mean of the
+  seven weekday averages, which is a different metric from
+  `avg_daily_use_gals` (the recent daily average).
 
 Cross-checks against the captured device, which validate the scales:
 `202 regens x 3.5668 lb = 720 lb`, matching `total_salt_use_lbs`
@@ -90,7 +111,6 @@ Cross-checks against the captured device, which validate the scales:
 | Property | Observed | Notes |
 |---|---|---|
 | `rf_signal_bars` | 3 | Wi-Fi bars 0-4, redundant with `rf_signal_strength_dbm`. |
-| `average_exhaustion_percent` | 851 | Scale unconfirmed (probably tenths of %). |
 | `current_time_secs` | 71888 | Device clock, seconds since midnight. |
 | `valve_pos_switch_enum` / `valve_motor_state_enum` / `requested_valve_pos_enum` | 1 / 0 / 0 | Valve internals. |
 | `valve_pos_time_left_secs` | 0 | Seconds left in the valve movement. |
@@ -106,10 +126,7 @@ Cross-checks against the captured device, which validate the scales:
 
 | Property | Observed | Notes |
 |---|---|---|
-| `hardness_grains` | 2 | Unit unclear (`hardness_unit_enum` = 1); do not expose without confirming the unit. |
-| `hardness_unit_enum` | 1 | Hardness unit selector. |
-| `efficiency_mode_enum` | 1 | Efficiency mode. |
-| `salt_effic_grains_per_lb` | 153 | Unit unclear; do not expose. |
+| `hardness_unit_enum` | 1 | Hardness unit for the display: 1 = ppm (confirmed on the device menu). |
 | `salt_sensor_auto_enum` | 1 | Automatic salt sensing. |
 | `manual_regens` | 14 | Manual regenerations counter. |
 | `regen_time_secs` | 7200 | Configured regeneration duration. |
@@ -121,7 +138,6 @@ Cross-checks against the captured device, which validate the scales:
 
 | Property | Observed | Notes |
 |---|---|---|
-| `total_untreated_water_gals` | 31 | Water used while bypassed? Semantics unconfirmed. |
 | `tlc_temp_tenths_c`, `tlc_avg_temp_tenths_c`, `tlc_tds_ppm` | 0 | Temperature/TDS inputs; appears unused without a TLC module. |
 | `wtd_alert`, `wtd_monitor_enum`, `wtd_false_count`, `wtd_cloud_rate_mins` | 0 | Water treatment/distribution monitor, undocumented. |
 
@@ -150,7 +166,7 @@ they are not exposed by the integration:
 | `advance_valve` | 0 | writable |
 | `aux_control_state_enum` | 0 | internal |
 | `aux_control_type_enum` | 0 | internal |
-| `average_exhaustion_percent` | 851 | unknown |
+| `average_exhaustion_percent` | 851 | exposed |
 | `avg_daily_dev_day_1_gals` ... `_day_7_gals` | 9, 11, 15, 8, 14, 8, 12 | unknown |
 | `avg_daily_use_day_1_gals` ... `_day_7_gals` | 47, 39, 43, 38, 43, 36, 47 | available |
 | `avg_daily_use_gals` | 43 | exposed |
@@ -176,7 +192,7 @@ they are not exposed by the integration:
 | `days_since_last_time_loss` | 1407 | exposed |
 | `depletion_alert` | 0 | exposed |
 | `draw_secs` | 0 | config |
-| `efficiency_mode_enum` | 1 | config |
+| `efficiency_mode_enum` | 1 | exposed |
 | `error_1_count` | 0 | available |
 | `error_3_count` | 0 | available |
 | `error_4_count` | 0 | available |
@@ -192,7 +208,7 @@ they are not exposed by the integration:
 | `flow_monitor_trip_sec` | 1200 | exposed |
 | `frequent_data` | 0 | writable |
 | `gallons_used_today` | 11 | exposed |
-| `hardness_grains` | 2 | config |
+| `hardness_grains` | 2 | exposed |
 | `hardness_unit_enum` | 1 | config |
 | `iron_level_tenths_ppm` | 0 | exposed |
 | `language_enum` | 1 | config |
@@ -223,7 +239,7 @@ they are not exposed by the integration:
 | `rinse_type_enum` | 1 | config |
 | `rock_removed_since_rech_lbs` | 760 | exposed |
 | `sales_channel` | `EWS` | internal |
-| `salt_effic_grains_per_lb` | 153 | unknown |
+| `salt_effic_grains_per_lb` | 153 | exposed |
 | `salt_level_tenths` | 40 | exposed |
 | `salt_sensor_auto_enum` | 1 | config |
 | `salt_type_enum` | 0 | exposed |
@@ -243,7 +259,7 @@ they are not exposed by the integration:
 | `total_regens` | 202 | exposed |
 | `total_rock_removed_lbs` | 158 | exposed |
 | `total_salt_use_lbs` | 7205 | exposed |
-| `total_untreated_water_gals` | 31 | unknown |
+| `total_untreated_water_gals` | 31 | exposed |
 | `treated_water_avail_gals` | 14091 | exposed |
 | `user_lockout_enum` | 0 | config |
 | `valve_motor_state_enum` | 0 | internal |

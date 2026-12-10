@@ -28,6 +28,16 @@ VALVE_POSITIONS = {
     4: "fast_rinse",
 }
 
+# Efficiency modes offered by the device menu.
+EFFICIENCY_MODES = {
+    0: "efficient",
+    1: "auto",
+    2: "high_capacity",
+}
+
+# 1 grain per US gallon = 17.118 ppm (mg/L of CaCO3).
+HARDNESS_PPM_PER_GRAIN = 17.118
+
 # The total water counter is reported under different names depending on the model.
 TOTAL_WATER_USED_PROPERTIES = (
     "total_water_used_gals",
@@ -193,6 +203,11 @@ class EcowaterDevice(ayla_iot_unofficial.device.Device):
             if value is not None:
                 return value
         return None
+
+    @property
+    def total_untreated_water(self) -> Optional[float]:
+        """Total water that bypassed the softener."""
+        return self._num("total_untreated_water_gals")
 
     @property
     def capacity_remaining_percentage(self) -> Optional[float]:
@@ -392,6 +407,35 @@ class EcowaterDevice(ayla_iot_unofficial.device.Device):
     @property
     def service_reminder_months(self) -> Optional[int]:
         return _to_int(self._raw("service_reminder_months"))
+
+    @property
+    def hardness_ppm(self) -> Optional[float]:
+        """Configured hardness in ppm.
+
+        The API reports whole grains per gallon, so this applies the same
+        conversion as the EcoWater app. The device display keeps one decimal
+        and can show a slightly different value.
+        """
+        grains = self._num("hardness_grains")
+        if grains is None:
+            return None
+        return round(grains * HARDNESS_PPM_PER_GRAIN, 1)
+
+    @property
+    def salt_efficiency(self) -> Optional[int]:
+        """Grains of hardness removed per pound of salt."""
+        return _to_int(self._raw("salt_effic_grains_per_lb"))
+
+    @property
+    def efficiency_mode(self) -> Optional[str]:
+        value = _to_int(self._raw("efficiency_mode_enum"))
+        if value is None:
+            return None
+        return EFFICIENCY_MODES.get(value)
+
+    @property
+    def average_exhaustion_percentage(self) -> Optional[float]:
+        return self._num("average_exhaustion_percent", divisor=10)
 
     # Alerts (0/1 in the API)
     @property

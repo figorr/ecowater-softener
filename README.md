@@ -125,14 +125,21 @@ depending on the model.
 total_water_used = device.total_water_used
 ```
 
+Get the total amount of water that bypassed the softener (integer)
+
+```python
+total_untreated_water = device.total_untreated_water
+```
+
 Get the remaining capacity as a percentage (float)
 
 ```python
 capacity_remaining = device.capacity_remaining_percentage
 ```
 
-Get the average water used over the seven-day buffer (integer). The buffer is
-not stored in date order, so this is the mean of the seven values.
+Get the average water used per weekday (integer). The API stores one value per
+day of the week (Sunday to Saturday, not the last seven days); this is their
+mean.
 
 ```python
 avg_daily_use_7d = device.avg_daily_use_7d
@@ -348,6 +355,31 @@ Get the service reminder interval in months (-1 means disabled)
 
 ```python
 service_reminder_months = device.service_reminder_months
+```
+
+Get the configured hardness in ppm (float). The API reports whole grains per
+gallon; this applies the same conversion as the EcoWater app.
+
+```python
+hardness_ppm = device.hardness_ppm
+```
+
+Get the salt efficiency in grains of hardness per pound of salt (integer)
+
+```python
+salt_efficiency = device.salt_efficiency
+```
+
+Get the efficiency mode: `efficient`, `auto` or `high_capacity` (string)
+
+```python
+efficiency_mode = device.efficiency_mode
+```
+
+Get the average exhaustion of the capacity as a percentage (float)
+
+```python
+average_exhaustion_percentage = device.average_exhaustion_percentage
 ```
 
 ### Alerts
