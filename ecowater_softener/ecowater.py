@@ -111,6 +111,33 @@ class EcowaterDevice(ayla_iot_unofficial.device.Device):
         )
         _LOGGER.debug("Requested a frequent data update from the device")
 
+    def _write_flag(self, property_name: str) -> None:
+        """Write a boolean command to the device."""
+        if not self.has_property(property_name):
+            raise ValueError(f"The device does not expose {property_name}")
+        self.set_property_value(property_name, True)
+        _LOGGER.debug("Sent %s to the device", property_name)
+
+    def advance_valve(self) -> None:
+        """Advance the valve to the next regeneration step.
+
+        This can start or advance a regeneration cycle, which uses water and
+        salt. Call it only with the user's explicit confirmation.
+        """
+        self._write_flag("advance_valve")
+
+    def reset_water_counter(self) -> None:
+        """Reset the water counters of the device."""
+        self._write_flag("reset_water_counter")
+
+    def reset_peak_flow(self) -> None:
+        """Reset the peak water flow value."""
+        self._write_flag("reset_peak_water_flow_gpm")
+
+    def reset_error_code(self) -> None:
+        """Clear the stored error code."""
+        self._write_flag("reset_error_code")
+
     def _raw(self, property_name: str) -> Any:
         """Return a raw property value or None when the device lacks it."""
         property_values = getattr(self, "property_values", None)

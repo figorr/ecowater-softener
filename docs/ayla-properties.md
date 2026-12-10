@@ -155,6 +155,10 @@ they are not exposed by the integration:
 | `reset_error_code` | boolean | Clear the stored error code. |
 | `frequent_data` | boolean | Ask the device for a fresh push (`request_frequent_update()`). |
 
+These are available as library methods (`advance_valve()`,
+`reset_water_counter()`, `reset_peak_flow()`, `reset_error_code()`) and as Home
+Assistant services with the same names.
+
 ## 4. Appendix: every observed property
 
 `exposed` = mapped by the library; `available` = can be added later;

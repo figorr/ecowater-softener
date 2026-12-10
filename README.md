@@ -404,6 +404,18 @@ if device.has_any_property("total_water_used_gals", "total_outlet_water_gals"):
     ...
 ```
 
+### Commands
+
+These methods write to the device. They are never called by `update()`.
+
+```python
+device.advance_valve()        # starts or advances a regeneration (uses water and salt)
+device.reset_water_counter()
+device.reset_peak_flow()
+device.reset_error_code()
+device.request_frequent_update()
+```
+
 See [docs/ayla-properties.md](docs/ayla-properties.md) for the full list of
 properties reported by EcoWater devices, including those not exposed by the
 library yet.
