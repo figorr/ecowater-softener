@@ -139,7 +139,7 @@ day of the week (Sunday to Saturday, not the last seven days); this is their
 mean.
 
 ```python
-avg_daily_use_7d = device.avg_daily_use_7d
+weekday_average_use = device.weekday_average_use
 ```
 
 ### Water Flow

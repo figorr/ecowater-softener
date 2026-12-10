@@ -214,8 +214,12 @@ class EcowaterDevice(ayla_iot_unofficial.device.Device):
         return self._num("capacity_remaining_percent", divisor=10)
 
     @property
-    def avg_daily_use_7d(self) -> Optional[float]:
-        """Average of the seven-day buffer, which is not stored in date order."""
+    def weekday_average_use(self) -> Optional[float]:
+        """Average water used per weekday.
+
+        The API stores one average per day of the week (Sunday to Saturday),
+        not the last seven days. This is the mean of those seven values.
+        """
         values = [
             self._num("avg_daily_use_day_%d_gals" % day) for day in range(1, 8)
         ]
@@ -223,6 +227,11 @@ class EcowaterDevice(ayla_iot_unofficial.device.Device):
         if not present:
             return None
         return _tidy(round(sum(present) / len(present), 2))
+
+    @property
+    def avg_daily_use_7d(self) -> Optional[float]:
+        """Deprecated alias for weekday_average_use (kept since 2.4.0)."""
+        return self.weekday_average_use
 
     # Water flow
     @property

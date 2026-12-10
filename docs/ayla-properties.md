@@ -55,7 +55,7 @@ This document records:
 | `flow_monitor_alert` | `flow_monitor_alert` | ==1 | bool | binary_sensor |
 | `service_reminder_alert` | `service_reminder_alert` | ==1 | bool | binary_sensor |
 | `error_code_alert` | `error_code_alert` | ==1 | bool | binary_sensor |
-| `avg_daily_use_day_1_gals` ... `_day_7_gals` | `avg_daily_use_7d` | mean of the seven weekday averages | gal | sensor (weekly pattern) |
+| `avg_daily_use_day_1_gals` ... `_day_7_gals` | `weekday_average_use` | mean of the seven weekday averages | gal | sensor (weekly pattern) |
 | `power_outage_count` | `power_outage_count` | x1 | count | sensor (diagnostic) |
 | `time_lost_events` | `time_lost_events` | x1 | count | sensor (diagnostic) |
 | `days_since_last_time_loss` | `days_since_last_time_loss` | x1 | days | sensor (diagnostic) |
@@ -88,8 +88,8 @@ Conversions confirmed against the EcoWater app and the device display:
   matches the app showing 14.9 % of capacity remaining at regeneration.
 - `avg_daily_use_day_1 ... _7` are the averages for Sunday ... Saturday, not
   the last seven days. `avg_daily_dev_day_1 ... _7` are their deviations and
-  the app shows avg + dev as "Reserved". `avg_daily_use_7d` is the mean of the
-  seven weekday averages, which is a different metric from
+  the app shows avg + dev as "Reserved". `weekday_average_use` is the mean of
+  the seven weekday averages, which is a different metric from
   `avg_daily_use_gals` (the recent daily average).
 
 Cross-checks against the captured device, which validate the scales:
