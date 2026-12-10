@@ -1,16 +1,13 @@
-# **V2.0.0 BREAKING CHANGES**
-**For version 2.0.0 the library has been rewritten and methods have changed.**
-
 # Ecowater Softener
 
 ecowater-softener-test is a Python library for collecting information from Ecowater water softeners.
 
 ## Installation
 
-Use the package manager [pip](https://pip.pypa.io/en/stable/) to install ecowater.
+Use the package manager [pip](https://pip.pypa.io/en/stable/) to install the library.
 
 ```bash
-pip install ecowater-softener
+pip install ecowater-softener-test
 ```
 
 ## Usage
