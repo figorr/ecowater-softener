@@ -416,6 +416,19 @@ device.reset_error_code()
 device.request_frequent_update()
 ```
 
+### Data freshness
+
+Properties are not all pushed at the same cadence. `property_age()` returns the
+seconds since the device last reported a property, or `None` when it is missing:
+
+```python
+age = device.property_age("gallons_used_today")
+```
+
+Some properties (daily usage, device clock, remaining regeneration time) are
+only refreshed when the client asks for a frequent update with
+`request_frequent_update()`.
+
 See [docs/ayla-properties.md](docs/ayla-properties.md) for the full list of
 properties reported by EcoWater devices, including those not exposed by the
 library yet.

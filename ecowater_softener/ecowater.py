@@ -179,6 +179,26 @@ class EcowaterDevice(ayla_iot_unofficial.device.Device):
         """Return True when the device reports at least one of the properties."""
         return any(self.has_property(name) for name in property_names)
 
+    def property_age(self, property_name: str) -> Optional[float]:
+        """Return the seconds since the device last reported a property.
+
+        Returns None when the property is missing or its timestamp cannot be
+        parsed.
+        """
+        properties_full = getattr(self, "properties_full", None)
+        if not properties_full:
+            return None
+        updated = properties_full.get(property_name, {}).get("data_updated_at")
+        if not updated:
+            return None
+        try:
+            timestamp = datetime.datetime.strptime(updated, "%Y-%m-%dT%H:%M:%SZ")
+        except (TypeError, ValueError):
+            return None
+        timestamp = timestamp.replace(tzinfo=datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.timezone.utc)
+        return max(0.0, (now - timestamp).total_seconds())
+
     # API Info
     @property
     def last_api_call_successful(self) -> Optional[datetime.datetime]:
