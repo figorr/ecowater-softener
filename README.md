@@ -253,6 +253,31 @@ Get the seconds left in the current regeneration cycle (float)
 recharge_time_remaining = device.recharge_time_remaining
 ```
 
+Get the programmed recharge time of day as `datetime.time` and as seconds
+since local midnight. The API reports `regen_time_secs` as the time of day
+(7200 means 02:00), not as a regeneration duration.
+
+```python
+recharge_time = device.recharge_time
+recharge_time_seconds = device.recharge_time_seconds
+```
+
+Some models report the next regeneration directly through
+`next_regen_date_time` (also accepted as `next_regen_on_date`). It is parsed
+as ISO date/datetime, common slash formats, compact dates or Unix epoch; a
+date without a time is combined with `recharge_time`. The property is `None`
+on models that do not expose it (including the eVOLUTION 500 POWER):
+
+```python
+next_recharge_datetime = device.next_recharge_datetime
+```
+
+When the device does not report it, the date can be estimated from
+`last_recharge_days`, `max_days_between_recharges` and `recharge_time`: the
+softener is forced to regenerate when it reaches the maximum number of days
+without a regeneration, at the programmed recharge time. It may still
+regenerate earlier when the softening capacity runs out.
+
 Get the average number of days between regenerations (float)
 
 ```python
@@ -278,6 +303,13 @@ total_recharges = device.total_recharges
 ```
 
 ### Diagnostics
+
+Get the device clock as `datetime.time` and as seconds since local midnight
+
+```python
+current_time = device.current_time
+current_time_seconds = device.current_time_seconds
+```
 
 Get the number of days the device has been running (integer)
 

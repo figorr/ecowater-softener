@@ -7,7 +7,7 @@ Python properties.
 
 This document records:
 
-1. the properties **exposed** by `ecowater-softener-test` (2.3.0),
+1. the properties **exposed** by `ecowater-softener-test` (2.8.0),
 2. properties that are **available but not exposed** yet,
 3. **writable** properties (device commands),
 4. an **appendix** with every property observed on a real device.
@@ -39,6 +39,9 @@ This document records:
 | `regen_enable_enum` | `recharge_enabled` | ==1 | bool | sensor |
 | `regen_status_enum` | `recharge_status`, `recharge_scheduled`, `recharge_recharging` | 0/1/2 | text / bool | sensor |
 | `regen_time_rem_secs` | `recharge_time_remaining` | x1 | s | sensor |
+| `regen_time_secs` | `recharge_time_seconds`, `recharge_time` | x1 | s since midnight / time | sensor |
+| `current_time_secs` | `current_time_seconds`, `current_time` | x1 | s since midnight / time | - (used to align the next recharge estimate) |
+| `next_regen_date_time` / `next_regen_on_date` (other models) | `next_recharge_datetime` | parsed | date/time | sensor (when reported) |
 | `current_valve_position_enum` | `valve_position` | map | text | sensor |
 | `avg_days_between_regens` | `avg_days_between_recharges` | /100 | days | sensor |
 | `avg_salt_per_regen_lbs` | `avg_salt_per_recharge` | /10000 | lb | sensor |
@@ -76,6 +79,20 @@ This document records:
 Valve positions: `0 service`, `1 fill`, `2 brine_slow_rinse`, `3 backwash`,
 `4 fast_rinse`.
 
+Recharge schedule: the eVOLUTION 500 POWER/EWS3500 does not report the date of
+the next regeneration. It reports the day counter (`days_since_last_regen`),
+the maximum days setting (`max_days_between_regens`) and the programmed
+recharge time of day (`regen_time_secs`, seconds since local midnight). A
+regeneration is forced when the day counter reaches the maximum, at the
+programmed time; the device can still regenerate earlier when the softening
+capacity runs out. Some other EcoWater/Culligan models use
+`next_regen_date_time` (mapped as `next_regen_on_date` in the Ayla device
+metadata); the library exposes it as `next_recharge_datetime` and the
+integration uses it as the authoritative value when the device reports it,
+falling back to the maximum-days estimate otherwise. Its exact format is not
+documented by EcoWater, so the parser accepts ISO dates/datetimes, common
+slash formats, compact dates and Unix epochs.
+
 Conversions confirmed against the EcoWater app and the device display:
 
 - `hardness_grains` is truncated to whole grains per gallon by the API. For a
@@ -111,7 +128,6 @@ Cross-checks against the captured device, which validate the scales:
 | Property | Observed | Notes |
 |---|---|---|
 | `rf_signal_bars` | 3 | Wi-Fi bars 0-4, redundant with `rf_signal_strength_dbm`. |
-| `current_time_secs` | 71888 | Device clock, seconds since midnight. |
 | `valve_pos_switch_enum` / `valve_motor_state_enum` / `requested_valve_pos_enum` | 1 / 0 / 0 | Valve internals. |
 | `valve_pos_time_left_secs` | 0 | Seconds left in the valve movement. |
 | `valve_reindex_count` | 0 | Valve reindex counter. |
@@ -129,7 +145,7 @@ Cross-checks against the captured device, which validate the scales:
 | `hardness_unit_enum` | 1 | Hardness unit for the display: 1 = ppm (confirmed on the device menu). |
 | `salt_sensor_auto_enum` | 1 | Automatic salt sensing. |
 | `manual_regens` | 14 | Manual regenerations counter. |
-| `regen_time_secs` | 7200 | Configured regeneration duration. |
+| `regen_time_secs` | 7200 | Configured recharge time of day, seconds since local midnight (`7200` = 02:00). It is not a duration. |
 | `backwash_secs`, `fast_rinse_secs`, `fill_secs`, `draw_secs`, `second_backwash_secs`, `second_backwash_cycles`, `rinse_type_enum` | 0, 0, 0, 0, 180, 0, 1 | Cycle timings. |
 | `chem_feed_gals` / `chem_feed_tenths_secs` | 1 / 1 | Chemical feed settings. |
 | `volume_unit_enum`, `weight_unit_enum`, `time_format_enum`, `language_enum`, `user_lockout_enum`, `feature_97pct_enum` | 1, 1, 1, 1, 0, 0 | Device preferences. |
@@ -187,7 +203,7 @@ Assistant services with the same names.
 | `chem_feed_gals` | 1 | config |
 | `chem_feed_tenths_secs` | 1 | config |
 | `current_cam_speed_secs` | 26 | internal |
-| `current_time_secs` | 71888 | internal |
+| `current_time_secs` | 71888 | exposed |
 | `current_valve_position_enum` | 0 | exposed |
 | `current_water_flow_gpm` | 0 | exposed |
 | `daily_avg_rock_removed_lbs` | 122 | exposed |
@@ -233,7 +249,7 @@ Assistant services with the same names.
 | `regen_enable_enum` | 1 | exposed |
 | `regen_status_enum` | 0 | exposed |
 | `regen_time_rem_secs` | 0 | exposed |
-| `regen_time_secs` | 7200 | config |
+| `regen_time_secs` | 7200 | exposed |
 | `requested_valve_pos_enum` | 0 | internal |
 | `reset_error_code` | 0 | writable |
 | `reset_peak_water_flow_gpm` | 0 | writable |

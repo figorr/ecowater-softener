@@ -1,5 +1,6 @@
 import datetime
 import logging
+import re
 from typing import Any, Optional
 
 import ayla_iot_unofficial
@@ -72,6 +73,151 @@ def _tidy(value: Optional[float]) -> Optional[float]:
     if isinstance(value, float) and value.is_integer():
         return int(value)
     return value
+
+
+def _time_from_seconds(seconds: Optional[int]) -> Optional[datetime.time]:
+    """Convert seconds since midnight to a time, or None when out of range."""
+    if seconds is None or not 0 <= seconds < 86400:
+        return None
+    return datetime.time(
+        hour=seconds // 3600,
+        minute=(seconds % 3600) // 60,
+        second=seconds % 60,
+    )
+
+
+def _datetime_from_epoch(number: float) -> Optional[datetime.datetime]:
+    """Parse Unix seconds, milliseconds, microseconds or nanoseconds."""
+    if number <= 0 or number != number:
+        return None
+    factor = 1.0
+    if number >= 1e17:
+        factor = 1e9
+    elif number >= 1e14:
+        factor = 1e6
+    elif number >= 1e11:
+        factor = 1e3
+    try:
+        return datetime.datetime.fromtimestamp(
+            number / factor, tz=datetime.timezone.utc
+        )
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def _datetime_from_compact(
+    number: int, recharge_time_seconds: Optional[int]
+) -> Optional[datetime.datetime]:
+    """Parse YYYYMMDD or YYYYMMDDHHMMSS."""
+    text = str(abs(number))
+    try:
+        if len(text) == 8:
+            date = datetime.datetime.strptime(text, "%Y%m%d").date()
+            recharge_time = _time_from_seconds(recharge_time_seconds)
+            return datetime.datetime.combine(
+                date, recharge_time or datetime.time.min
+            )
+        if len(text) == 14:
+            return datetime.datetime.strptime(text, "%Y%m%d%H%M%S")
+    except ValueError:
+        return None
+    return None
+
+
+def _parse_next_regen(
+    value: Any, recharge_time_seconds: Optional[int]
+) -> Optional[datetime.datetime]:
+    """Parse the next_regen_date_time property used by other models.
+
+    The format is not documented by EcoWater, so ISO dates/datetimes,
+    compact dates, common slash formats and Unix epochs are accepted. A
+    date without a time is combined with the programmed recharge time.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+
+    if isinstance(value, (int, float)):
+        number = float(value)
+        if number != number:
+            return None
+        if number.is_integer() and len(str(abs(int(number)))) in (8, 14):
+            return _datetime_from_compact(int(number), recharge_time_seconds)
+        return _datetime_from_epoch(number)
+
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text:
+        return None
+
+    numeric = re.fullmatch(r"[+-]?\d+(?:\.\d+)?", text)
+    if numeric:
+        number = float(text)
+        if number.is_integer() and len(str(abs(int(number)))) in (8, 14):
+            return _datetime_from_compact(int(number), recharge_time_seconds)
+        return _datetime_from_epoch(number)
+
+    date_only = re.fullmatch(r"(\d{4})[-/](\d{2})[-/](\d{2})", text)
+    if date_only:
+        try:
+            date = datetime.date(
+                int(date_only.group(1)),
+                int(date_only.group(2)),
+                int(date_only.group(3)),
+            )
+        except ValueError:
+            return None
+        recharge_time = _time_from_seconds(recharge_time_seconds)
+        return datetime.datetime.combine(date, recharge_time or datetime.time.min)
+
+    compact = re.fullmatch(r"(\d{4})(\d{2})(\d{2})", text)
+    if compact:
+        try:
+            date = datetime.date(
+                int(compact.group(1)), int(compact.group(2)), int(compact.group(3))
+            )
+        except ValueError:
+            return None
+        recharge_time = _time_from_seconds(recharge_time_seconds)
+        return datetime.datetime.combine(date, recharge_time or datetime.time.min)
+
+    compact_datetime = re.fullmatch(
+        r"(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})", text
+    )
+    if compact_datetime:
+        try:
+            return datetime.datetime.strptime(text, "%Y%m%d%H%M%S")
+        except ValueError:
+            return None
+
+    normalized = text[:-1] + "+00:00" if text.endswith(("Z", "z")) else text
+    for candidate in (normalized, text.replace(" ", "T", 1)):
+        try:
+            return datetime.datetime.fromisoformat(candidate)
+        except ValueError:
+            pass
+
+    for fmt in (
+        "%m/%d/%Y %H:%M:%S",
+        "%m/%d/%Y %H:%M",
+        "%d/%m/%Y %H:%M:%S",
+        "%d/%m/%Y %H:%M",
+        "%Y/%m/%d %H:%M:%S",
+        "%Y/%m/%d %H:%M",
+    ):
+        try:
+            return datetime.datetime.strptime(text, fmt)
+        except ValueError:
+            pass
+
+    for fmt in ("%m/%d/%Y", "%d/%m/%Y", "%Y/%m/%d"):
+        try:
+            date = datetime.datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+        recharge_time = _time_from_seconds(recharge_time_seconds)
+        return datetime.datetime.combine(date, recharge_time or datetime.time.min)
+    return None
 
 
 class EcowaterDevice(ayla_iot_unofficial.device.Device):
@@ -410,7 +556,52 @@ class EcowaterDevice(ayla_iot_unofficial.device.Device):
             return None
         return datetime.date.today() - datetime.timedelta(days=days)
 
+    @property
+    def recharge_time_seconds(self) -> Optional[int]:
+        """Configured recharge time as seconds since local midnight.
+
+        ``regen_time_secs`` is the time of day programmed on the softener, not
+        a duration: 7200 means 02:00. Values outside a day are ignored.
+        """
+        value = _to_int(self._raw("regen_time_secs"))
+        if value is None or not 0 <= value < 86400:
+            return None
+        return value
+
+    @property
+    def recharge_time(self) -> Optional[datetime.time]:
+        """Configured recharge time of day, or None when not reported."""
+        return _time_from_seconds(self.recharge_time_seconds)
+
+    @property
+    def next_recharge_datetime(self) -> Optional[datetime.datetime]:
+        """Next regeneration reported by devices that expose it.
+
+        Some EcoWater/Culligan models report ``next_regen_date_time`` (also
+        seen as ``next_regen_on_date`` in Ayla metadata). The eVOLUTION 500
+        POWER does not, so this is None there and callers should estimate the
+        date from the maximum days setting instead.
+        """
+        for name in ("next_regen_date_time", "next_regen_on_date"):
+            parsed = _parse_next_regen(self._raw(name), self.recharge_time_seconds)
+            if parsed is not None:
+                return parsed
+        return None
+
     # Diagnostics
+    @property
+    def current_time_seconds(self) -> Optional[int]:
+        """Device clock as seconds since local midnight."""
+        value = _to_int(self._raw("current_time_secs"))
+        if value is None or not 0 <= value < 86400:
+            return None
+        return value
+
+    @property
+    def current_time(self) -> Optional[datetime.time]:
+        """Device clock time of day, or None when not reported."""
+        return _time_from_seconds(self.current_time_seconds)
+
     @property
     def days_in_operation(self) -> Optional[int]:
         return _to_int(self._raw("days_in_operation"))
